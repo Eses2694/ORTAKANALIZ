@@ -304,7 +304,7 @@ def build_engine_cache(cache_key, _leagues_dict):
     match_logs = []
     for lg_code, bt_df in _leagues_dict.items():
         if len(bt_df) > 30:
-            start_i = max(25, len(bt_df) - 18)
+            start_i = max(25, len(bt_df) - 10)
             for i in range(start_i, len(bt_df)):
                 past = bt_df.iloc[:i]
                 curr = bt_df.iloc[i]
@@ -727,8 +727,8 @@ if data_files:
                     risk_reasons.append(f"Rakip son 5 maçta çok formda (`{form_rows.iloc[0]['Rakip Puanı']}` puan)")
 
             if home_stalled:
-                o25_tot = max(20, o25_tot - 25)
-                btts_tot = max(20, btts_tot - 20)
+                o25_tot = max(20, o25_tot - 12)
+                btts_tot = max(20, btts_tot - 10)
                 risk_reasons.append(f"Ev sahibi bu tarza karşı tıkanıyor (MS 1: %{round(hw_h)})")
 
             max_h_sample = int(h_df['Benzer Maç'].max()) if not h_df.empty else 0
@@ -739,11 +739,11 @@ if data_files:
                 ms1_score = max(20, ms1_score - 18)
 
             candidates = []
-            if o25_h >= 75 and o25_a >= 75 and o25_tot >= 82:
+            if o25_h >= 70 and o25_a >= 70 and o25_tot >= 78 and not lock_risk:
                 candidates.append(("2.5 ÜST", o25_tot))
-            if btts_h >= 75 and btts_a >= 75 and btts_tot >= 82:
+            if btts_h >= 70 and btts_a >= 70 and btts_tot >= 78 and not lock_risk:
                 candidates.append(("KG VAR", btts_tot))
-            if u25_h >= 75 and u25_a >= 75 and u25_tot >= 82:
+            if u25_h >= 70 and u25_a >= 70 and u25_tot >= 78:
                 candidates.append(("2.5 ALT", u25_tot))
             if ms1_score >= 82 and aunb_a <= 55:
                 candidates.append((f"MS 1 ({home_tm})", ms1_score))
@@ -786,9 +786,9 @@ if data_files:
                 )
 
             if not is_pass:
-                explanation_parts.append(f"💎 **Elit Onay (%82+):** Hem ev sahibi hem deplasman verileri en az %75+ keskinlikle **{best_pick} (%{best_score})** üzerinde birleşti.")
+                explanation_parts.append(f"💎 **Elit Onay:** Hem ev sahibi hem deplasman verileri en az %70+ keskinlikle **{best_pick} (%{best_score})** üzerinde birleşti.")
             else:
-                explanation_parts.append(f"🛡️ **Elit Filtre Koruması:** İki tarafın ayrı ayrı %75+ ve toplamda %82+ onayladığı keskin bir kesişim bulunmadığı için (Ev: %{round(o25_h)} Üst vs Dep: %{round(o25_a)} Üst) bu maç elendi.")
+                explanation_parts.append(f"🛡️ **Elit Filtre Koruması:** İki tarafın ayrı ayrı %70+ ve toplamda %78+ onayladığı keskin bir kesişim bulunmadığı için (Ev: %{round(o25_h)} Üst vs Dep: %{round(o25_a)} Üst) bu maç elendi.")
 
             return {
                 'best_pick': best_pick,
@@ -848,7 +848,7 @@ if data_files:
                 if lbl in bulten_labels:
                     apply_match_by_index(bulten_labels.index(lbl))
 
-            with st.expander("🚀 TEK TUŞLA TÜM BÜLTENİ TARA (Sadece %82+ Elit Karar Çıkanları Listele)", expanded=False):
+            with st.expander("🚀 TEK TUŞLA TÜM BÜLTENİ TARA (Sadece Elit Karar Çıkanları Listele)", expanded=False):
                 if st.button("💎 Bültendeki Tüm Elit Maçları Şimdi Bul", type="primary"):
                     elit_bulunanlar = []
                     for lbl, m in valid_bulten_matches.items():
@@ -860,10 +860,12 @@ if data_files:
                         for lbl, v_res in elit_bulunanlar:
                             with st.container(border=True):
                                 st.markdown(f"#### ⚽ {lbl} ➔ :green-background[**💎 {v_res['best_pick']} (%{v_res['best_score']})**]")
+                                if v_res['second_pick'] != "-":
+                                    st.info(f"➕ **Destekleyici Elit Tercih:** {v_res['second_pick']} (%{v_res['second_score']})")
                                 st.markdown(f"**2.5 Üst:** `%{v_res['o25']}` | **KG Var:** `%{v_res['btts']}` | **2.5 Alt:** `%{v_res['u25']}` | **MS 1:** `%{v_res['ms1']}` | **MS 2:** `%{v_res['ms2']}`")
                                 st.caption(v_res['explanation'])
                     else:
-                        st.warning("Seçili tarihlerdeki bültende %82+ Elit Barajı geçen maç bulunamadı.")
+                        st.warning("Seçili tarihlerdeki bültende Elit Barajı geçen maç bulunamadı.")
 
             leagues_keys = list(all_leagues_data.keys())
             if "t4_lg" not in st.session_state or st.session_state["t4_lg"] not in leagues_keys:
@@ -938,6 +940,8 @@ if data_files:
                                 st.error(f"#### {verdict['best_pick']}")
                             else:
                                 st.success(f"### 💎 ELİT KARAR: {verdict['best_pick']} (%{verdict['best_score']})")
+                                if verdict['second_pick'] != "-":
+                                    st.caption(f"➕ **Destekleyici Elit Tercih:** {verdict['second_pick']} (%{verdict['second_score']})")
                         with c_net2:
                             st.write("")
                             st.markdown(

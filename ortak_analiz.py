@@ -77,7 +77,6 @@ def load_all_data(files_key, _files):
         combined_df['KG'] = combined_df.apply(lambda r: 'KG VAR' if (r['FTHG'] > 0 and r['FTAG'] > 0) else 'KG YOK', axis=1)
         
     return all_dfs, combined_df
-
 @st.cache_data(ttl=3600)
 def load_fixtures(files_key, _files):
     fix_list = []
@@ -159,7 +158,6 @@ def calculate_team_indices(df):
         af = ag['AF'].sum() if 'AF' in df.columns else 0
         hy = hg['HY'].sum() if 'HY' in df.columns else 0
         ay = ag['AY'].sum() if 'AY' in df.columns else 0
-
         tot_s = (hs + as_ + hs_ag + as_ag) / tot_g_cnt
         tot_sot = (hst + ast + hst_ag + ast_ag) / tot_g_cnt
         tot_g = (gf + ga) / tot_g_cnt
@@ -251,7 +249,6 @@ def calculate_team_indices(df):
     stats_df['Kilit / Kısır Maç'] = normalize(stats_df['Lock_Raw'])
     stats_df['Savunma Zaafiyeti'] = normalize(stats_df['Leak_Raw'])
 
-    # 2 Yeni Bileşik Keskinlik Endeksi
     stats_df['💎 Mutlak Gol Kesişimi (Tempo x Savunma Zaafiyeti)'] = round((stats_df['Yüksek Tempolu Oyun (Pace)'] * 0.45 + stats_df['Savunma Zaafiyeti'] * 0.35 + stats_df['🎯 Çift Taraflı Gol Fırtınası (3-3 / +3.5)'] * 0.20), 1)
     stats_df['🔒 Mutlak Kısır / Kilit Kesişimi (Kilit x Kısır Döngü)'] = round((stats_df['Kilit / Kısır Maç'] * 0.50 + stats_df['🧱 Kısır Döngü / 0-0 Kilidi'] * 0.50), 1)
     return stats_df.set_index('Team')
@@ -266,7 +263,6 @@ def calc_poisson_xg(df_played, home, away):
     exp_h = (hg['FTHG'].mean() / avg_h) * (ag['FTHG'].mean() / avg_h) * avg_h
     exp_a = (ag['FTAG'].mean() / avg_a) * (hg['FTAG'].mean() / avg_a) * avg_a
     return round(exp_h + exp_a, 2)
-
 def get_filtered_matches(df_played, indices_df, team, index_name, threshold, venue="Tümü"):
     if venue == "Sadece İç Saha":
         team_matches = df_played[df_played['HomeTeam'] == team].copy()
@@ -358,7 +354,6 @@ def build_engine_cache(cache_key, _leagues_dict):
             if pct >= 70.0:
                 winners[(idx_n, p_n)] = pct
     return all_idx, winners, pd.DataFrame(summary_rows), pd.DataFrame(match_logs)
-
 def run_odds_memory_analysis(bulten_df, arsiv_df):
     oran_sutunlari = [
         'B365>2.5', 'B365<2.5', 'B365AHH', 'B365AHA',
@@ -436,7 +431,6 @@ def style_table(val):
     elif val == '?':
         return 'background-color: #fff3cd; color: black; font-weight: bold;'
     return ''
-
 @st.cache_data(ttl=3600)
 def compute_daily_predictions(cache_key, _fixtures_df, _all_leagues_data, _all_indices, _winning_combos, _arsiv_for_odds):
     opportunities = []
@@ -500,7 +494,7 @@ if data_files:
     f_key = str([getattr(f, 'name', str(f)) for f in fixture_files]) if fixture_files else "none"
     
     all_leagues_data, combined_arsiv = load_all_data(d_key, data_files)
-    all_indices, winning_combos, bt_summary_df, bt_logs_df = build_engine_cache(d_key, all_leagues_data)
+    all_indices, winning_combos, bt_summary_df, bt_logs_df = build_engine_cache(f"{d_key}_v24", all_leagues_data)
     
     arsiv_for_odds = combined_arsiv[combined_arsiv['Date_dt'].dt.year == 2026].copy() if oran_sadece_2026 else combined_arsiv.copy()
     fixtures_df = load_fixtures(f_key, fixture_files) if fixture_files else pd.DataFrame()
@@ -512,10 +506,8 @@ if data_files:
             fixtures_df = fixtures_df[fixtures_df['Date_Str'].isin(selected_dates)]
             
         st.caption(f"📊 Arşiv: {len(combined_arsiv)} maç (Oran Havuzu: {len(arsiv_for_odds)}) | 📅 Bülten: {len(fixtures_df)} maç | 🤖 Aktif Taktik Sistemi: {len(winning_combos)}")
-        pred_key = f"{d_key}_{f_key}_{str(selected_dates)}_{oran_sadece_2026}"
+        pred_key = f"{d_key}_v24_{f_key}_{str(selected_dates)}_{oran_sadece_2026}"
         opp_df, odds_results = compute_daily_predictions(pred_key, fixtures_df, all_leagues_data, all_indices, winning_combos, arsiv_for_odds)
-
-
         tab_super, tab1, tab2, tab3, tab4 = st.tabs([
             "🌟 Süper Bülten (Çifte Onay)",
             "🔥 Taktiksel & Poisson",
@@ -650,14 +642,16 @@ if data_files:
                     st.info("Mevcut listede 1X, X2 veya 1.5 Üst kategorisinde maç bulunmuyor.")
             else:
                 st.info("Önce Taktiksel Bültende maç oluşması gerekiyor.")
-
-
         @st.cache_data(ttl=3600)
         def get_xray_summary(cache_k, lg_code, team_name, opp_name, venue_opt):
             df_p = all_leagues_data[lg_code]
             idx_d = all_indices[lg_code]
+            if team_name not in idx_d.index or opp_name not in idx_d.index:
+                return pd.DataFrame()
             rows = []
             for idx_cand in INDEX_COLS:
+                if idx_cand not in idx_d.columns:
+                    continue
                 opp_val_cand = float(idx_d.loc[opp_name, idx_cand])
                 if opp_val_cand >= 55:
                     dyn_th = max(55, int(opp_val_cand - 5))
@@ -744,7 +738,6 @@ if data_files:
             if aunb_a >= 65:
                 ms1_score = max(20, ms1_score - 18)
 
-            # Elit Çifte Baraj Kontrolü: İki taraf da en az %75+ desteklemeli ve genel puan >= %82 olmalı
             candidates = []
             if o25_h >= 75 and o25_a >= 75 and o25_tot >= 82:
                 candidates.append(("2.5 ÜST", o25_tot))
@@ -759,7 +752,6 @@ if data_files:
             if round(aunb_a) >= 82 and (trap_or_form_risk or lock_risk or home_stalled):
                 candidates.append((f"X2 Sürpriz ({away_tm})", round(aunb_a)))
 
-            # En yüksek eğilimi bilgi amaçlı hesapla
             all_raw = [
                 ("2.5 ÜST", o25_tot), ("KG VAR", btts_tot), ("2.5 ALT", u25_tot),
                 (f"MS 1 ({home_tm})", ms1_score), (f"MS 2 ({away_tm})", round(aw_a))
@@ -777,8 +769,6 @@ if data_files:
                 best_score = top_raw_score
                 second_pick, second_score = "-", 0
                 is_pass = True
-
-
             explanation_parts = []
             if not h_df.empty:
                 top_h_rows = h_df.sort_values(by=['Rakip Puanı', 'Benzer Maç'], ascending=[False, False]).head(2)
@@ -798,7 +788,7 @@ if data_files:
             if not is_pass:
                 explanation_parts.append(f"💎 **Elit Onay (%82+):** Hem ev sahibi hem deplasman verileri en az %75+ keskinlikle **{best_pick} (%{best_score})** üzerinde birleşti.")
             else:
-                explanation_parts.append(f"🛡️ **Elit Filtre Koruması:** İki tarafın ayrı ayrı %75+ ve toplamda %82+ onayladığı keskin bir kesişim bulunmadığı için (örneğin Ev: %{round(o25_h)} vs Dep: %{round(o25_a)}) bu maç elendi.")
+                explanation_parts.append(f"🛡️ **Elit Filtre Koruması:** İki tarafın ayrı ayrı %75+ ve toplamda %82+ onayladığı keskin bir kesişim bulunmadığı için (Ev: %{round(o25_h)} Üst vs Dep: %{round(o25_a)} Üst) bu maç elendi.")
 
             return {
                 'best_pick': best_pick,
@@ -812,7 +802,7 @@ if data_files:
             }
 
         with tab4:
-            st.subheader("🔍 Tekil Takım ve Lig Analizi")
+            st.subheader("🔍 Tekil Takım, Lig Analizi & Otomatik Elit Tarayıcı")
             
             valid_bulten_matches = {}
             for _, brow in fixtures_df.iterrows():
@@ -828,45 +818,82 @@ if data_files:
                     lbl = f"[{format_lig(t_div)}] {bh} vs {ba} ({brow['Date_Str']})"
                     valid_bulten_matches[lbl] = {'div': t_div, 'home': bh, 'away': ba}
 
-            def sync_bulten_selection():
-                secim = st.session_state.get("t4_quick", "Manuel Seçim (Aşağıdan Ayarla)")
+            bulten_labels = list(valid_bulten_matches.keys())
+            if "t4_idx_pos" not in st.session_state:
+                st.session_state["t4_idx_pos"] = 0
+            if st.session_state["t4_idx_pos"] >= len(bulten_labels):
+                st.session_state["t4_idx_pos"] = 0
+
+            def apply_match_by_index(new_idx):
+                if not bulten_labels:
+                    return
+                new_idx = max(0, min(len(bulten_labels) - 1, new_idx))
+                st.session_state["t4_idx_pos"] = new_idx
+                lbl = bulten_labels[new_idx]
+                st.session_state["t4_radio_list"] = lbl
+                m = valid_bulten_matches[lbl]
                 ters = st.session_state.get("t4_swap", False)
-                if secim in valid_bulten_matches:
-                    m = valid_bulten_matches[secim]
-                    st.session_state["t4_lg"] = m['div']
-                    if not ters:
-                        st.session_state["t4_tm"] = m['home']
-                        st.session_state["t4_opp"] = m['away']
-                        st.session_state["t4_ven"] = "Sadece İç Saha"
+                st.session_state["t4_lg"] = m['div']
+                if not ters:
+                    st.session_state["t4_tm"] = m['home']
+                    st.session_state["t4_opp"] = m['away']
+                    st.session_state["t4_ven"] = "Sadece İç Saha"
+                else:
+                    st.session_state["t4_tm"] = m['away']
+                    st.session_state["t4_opp"] = m['home']
+                    st.session_state["t4_ven"] = "Sadece Deplasman"
+
+            def on_radio_change():
+                lbl = st.session_state.get("t4_radio_list")
+                if lbl in bulten_labels:
+                    apply_match_by_index(bulten_labels.index(lbl))
+
+            with st.expander("🚀 TEK TUŞLA TÜM BÜLTENİ TARA (Sadece %82+ Elit Karar Çıkanları Listele)", expanded=False):
+                if st.button("💎 Bültendeki Tüm Elit Maçları Şimdi Bul", type="primary"):
+                    elit_bulunanlar = []
+                    for lbl, m in valid_bulten_matches.items():
+                        v_res = auto_read_match_verdict(f"{d_key}_v24", m['div'], m['home'], m['away'])
+                        if v_res and not v_res['is_pass']:
+                            elit_bulunanlar.append((lbl, v_res))
+                    if elit_bulunanlar:
+                        st.success(f"Toplam {len(bulten_labels)} maç tarandı ve **{len(elit_bulunanlar)} adet ELİT KARAR** bulundu:")
+                        for lbl, v_res in elit_bulunanlar:
+                            with st.container(border=True):
+                                st.markdown(f"#### ⚽ {lbl} ➔ :green-background[**💎 {v_res['best_pick']} (%{v_res['best_score']})**]")
+                                st.markdown(f"**2.5 Üst:** `%{v_res['o25']}` | **KG Var:** `%{v_res['btts']}` | **2.5 Alt:** `%{v_res['u25']}` | **MS 1:** `%{v_res['ms1']}` | **MS 2:** `%{v_res['ms2']}`")
+                                st.caption(v_res['explanation'])
                     else:
-                        st.session_state["t4_tm"] = m['away']
-                        st.session_state["t4_opp"] = m['home']
-                        st.session_state["t4_ven"] = "Sadece Deplasman"
+                        st.warning("Seçili tarihlerdeki bültende %82+ Elit Barajı geçen maç bulunamadı.")
 
             leagues_keys = list(all_leagues_data.keys())
             if "t4_lg" not in st.session_state or st.session_state["t4_lg"] not in leagues_keys:
                 st.session_state["t4_lg"] = leagues_keys[0]
 
-            with st.container(border=True):
-                qb1, qb2 = st.columns([3, 1])
-                with qb1:
-                    bulten_opts = ["Manuel Seçim (Aşağıdan Ayarla)"] + list(valid_bulten_matches.keys())
-                    sel_bulten = st.selectbox(
-                        "⚡ Bültenden Hızlı Maç Yükle (Otomatik Doldurur):",
-                        bulten_opts,
-                        key="t4_quick",
-                        on_change=sync_bulten_selection
-                    )
-                with qb2:
-                    st.write("")
-                    st.toggle(
-                        "🔄 Ev/Dep Ters Çevir",
-                        key="t4_swap",
-                        disabled=(sel_bulten == "Manuel Seçim (Aşağıdan Ayarla)"),
-                        on_change=sync_bulten_selection
-                    )
+            if bulten_labels:
+                with st.container(border=True):
+                    nav1, nav2, nav3, nav4 = st.columns([1, 1, 1.2, 1.8])
+                    with nav1:
+                        if st.button("⬅️ Önceki Maç", use_container_width=True, disabled=(st.session_state["t4_idx_pos"] == 0)):
+                            apply_match_by_index(st.session_state["t4_idx_pos"] - 1)
+                            st.rerun()
+                    with nav2:
+                        if st.button("Sonraki Maç ➡️", use_container_width=True, disabled=(st.session_state["t4_idx_pos"] >= len(bulten_labels) - 1)):
+                            apply_match_by_index(st.session_state["t4_idx_pos"] + 1)
+                            st.rerun()
+                    with nav3:
+                        st.toggle("🔄 Ev/Dep Ters", key="t4_swap", on_change=lambda: apply_match_by_index(st.session_state["t4_idx_pos"]))
+                    with nav4:
+                        st.markdown(f"📍 **Kaldığın Yer:** `{st.session_state['t4_idx_pos'] + 1} / {len(bulten_labels)}`")
 
-
+                    with st.container(height=180):
+                        st.radio(
+                            "📋 Sabit Bülten Listesi (Seçtiğin maç işaretli kalır ve kaybolmaz):",
+                            bulten_labels,
+                            index=st.session_state["t4_idx_pos"],
+                            key="t4_radio_list",
+                            on_change=on_radio_change,
+                            label_visibility="collapsed"
+                        )
             with st.form("t4_fast_form"):
                 r1_c1, r1_c2, r1_c3 = st.columns([1.2, 1, 1])
                 with r1_c1:
@@ -902,7 +929,7 @@ if data_files:
                     st.form_submit_button("🚀 Analizi Getir", type="primary", use_container_width=True)
 
             if upcoming_opp != "Yok" and upcoming_opp in indices_df.index:
-                verdict = auto_read_match_verdict(d_key, selected_league, selected_team, upcoming_opp)
+                verdict = auto_read_match_verdict(f"{d_key}_v24", selected_league, selected_team, upcoming_opp)
                 if verdict:
                     with st.container(border=True):
                         c_net1, c_net2 = st.columns([1.8, 2.2])
@@ -923,7 +950,7 @@ if data_files:
                         st.info(f"🧠 **Sistem Analiz Açıklaması:** {verdict['explanation']}")
 
                 with st.expander("🔬 Detaylı Röntgen Tablosu (İsteğe Bağlı İnceleme)", expanded=False):
-                    xray_df = get_xray_summary(d_key, selected_league, selected_team, upcoming_opp, t4_venue)
+                    xray_df = get_xray_summary(f"{d_key}_v24", selected_league, selected_team, upcoming_opp, t4_venue)
                     if not xray_df.empty:
                         st.dataframe(
                             xray_df.sort_values(by=['Rakip Puanı', 'Benzer Maç'], ascending=[False, False]).head(8),
@@ -970,4 +997,3 @@ if data_files:
             st.subheader("🏆 Arşivdeki 24 Taktiksel Endeks Performansı")
             if not bt_summary_df.empty:
                 st.dataframe(bt_summary_df.sort_values(by='Başarı (%)', ascending=False), use_container_width=True, hide_index=True)
-

@@ -174,7 +174,7 @@ def calculate_team_indices(df):
         momentum_raw = (rec_sot * 0.6 + rec_g * 2.0) - ((hst + ast) / tot_g_cnt * 0.4 + (gf / tot_g_cnt) * 1.2)
         
         away_pts = sum(3 if r['FTAG'] > r['FTHG'] else (1 if r['FTAG'] == r['FTHG'] else 0) for _, r in ag.iterrows()) / max(1, len(ag))
-        home_pts = sum(3 if r['FTHG'] > r['FTAG'] else (1 if r['FTHG'] == r['FTAG'] else 0) for _, r in hg.iterrows()) / max(1, len(hg))
+        home_pts = sum(3 if r['FTHG'] > r['FTAG'] else (1 if r['FTHG'] == r['FTHG'] else 0) for _, r in hg.iterrows()) / max(1, len(hg))
         
         odds_val_raw = 0.0
         avg_imp = 0.4
@@ -655,21 +655,30 @@ if data_files:
                         sub_df = get_filtered_matches(df_p, idx_d, team_name, idx_cand, dyn_th, "Tümü")
                     if len(sub_df) >= 2:
                         cnt_m = len(sub_df)
+                        # Son maçlara 1.5x ağırlık vererek güncel formu öne çıkar
+                        rec_w = np.linspace(0.7, 1.5, cnt_m)
+                        o25_w = round(np.average((sub_df['Over 2.5'] == 'Yes').astype(float), weights=rec_w) * 100)
+                        u25_w = round(np.average((sub_df['Over 2.5'] == 'No').astype(float), weights=rec_w) * 100)
+                        btts_w = round(np.average((sub_df['BTTS'] == 'Yes').astype(float), weights=rec_w) * 100)
+                        win_w = round(np.average((sub_df['Result'] == 'W').astype(float), weights=rec_w) * 100)
+                        unb_w = round(np.average((sub_df['Result'] != 'L').astype(float), weights=rec_w) * 100)
                         rows.append({
                             'Endeks': idx_cand,
                             'Rakip Puanı': round(opp_val_cand, 1),
                             'Kullanılan Eşik': dyn_th,
                             'Benzer Maç': cnt_m,
-                            '2.5 Üst (%)': round((sub_df['Over 2.5'] == 'Yes').mean() * 100),
-                            '2.5 Alt (%)': round((sub_df['Over 2.5'] == 'No').mean() * 100),
-                            'KG Var (%)': round((sub_df['BTTS'] == 'Yes').mean() * 100),
-                            'MS Galibiyet (%)': round((sub_df['Result'] == 'W').mean() * 100),
-                            'Yenilmezlik 1X/X2 (%)': round((sub_df['Result'] != 'L').mean() * 100)
+                            '2.5 Üst (%)': o25_w,
+                            '2.5 Alt (%)': u25_w,
+                            'KG Var (%)': btts_w,
+                            'MS Galibiyet (%)': win_w,
+                            'Yenilmezlik 1X/X2 (%)': unb_w
                         })
             return pd.DataFrame(rows)
 
         @st.cache_data(ttl=3600)
         def auto_read_match_verdict(cache_k, lg_code, home_tm, away_tm):
+            df_p = all_leagues_data[lg_code]
+            pxg = calc_poisson_xg(df_p, home_tm, away_tm)
             h_df = get_xray_summary(cache_k, lg_code, home_tm, away_tm, "Sadece İç Saha")
             a_df = get_xray_summary(cache_k, lg_code, away_tm, home_tm, "Sadece Deplasman")
             if h_df.empty and a_df.empty:
@@ -691,21 +700,29 @@ if data_files:
             u25_tot = round((u25_h * 0.55 + u25_a * 0.45) if (not h_df.empty and not a_df.empty) else max(u25_h, u25_a))
             btts_tot = round((btts_h * 0.55 + btts_a * 0.45) if (not h_df.empty and not a_df.empty) else max(btts_h, btts_a))
 
+            # Poisson xG Freni: xG düşükse 2.5 Üst puanını törpüle
+            xg_brake = False
+            if pxg < 2.35:
+                xg_brake = True
+                o25_tot = max(15, o25_tot - 28)
+                btts_tot = max(20, btts_tot - 18)
+                u25_tot = min(95, u25_tot + 20)
+
             trap_active = False
             if not h_df.empty and (h_df['Endeks'].str.contains('Favori Tuzağı').any()):
                 trap_row = h_df[h_df['Endeks'].str.contains('Favori Tuzağı')].iloc[0]
-                if trap_row['Rakip Puanı'] >= 60:
+                if trap_row['Rakip Puanı'] >= 60 or hw_h <= 35:
                     trap_active = True
 
             candidates = [
-                ("2.5 ÜST", o25_tot, f"Ev: %{round(o25_h)} | Dep: %{round(o25_a)}"),
-                ("2.5 ALT", u25_tot, f"Ev: %{round(u25_h)} | Dep: %{round(u25_a)}"),
+                ("2.5 ÜST", o25_tot, f"Ev: %{round(o25_h)} | Dep: %{round(o25_a)} | xG: {pxg}"),
+                ("2.5 ALT", u25_tot, f"Ev: %{round(u25_h)} | Dep: %{round(u25_a)} | xG: {pxg}"),
                 ("KG VAR", btts_tot, f"Ev: %{round(btts_h)} | Dep: %{round(btts_a)}"),
             ]
             if not trap_active:
                 candidates.append((f"MS 1 ({home_tm})", round(hw_h), f"İç Saha Gücü: %{round(hw_h)}"))
                 candidates.append((f"1X Çifte Şans", round(hunb_h), f"Yenilmezlik: %{round(hunb_h)}"))
-            if aw_a >= 65 or aunb_a >= 80:
+            if aw_a >= 60 or aunb_a >= 75:
                 candidates.append((f"X2 Sürpriz ({away_tm})", round(aunb_a), f"Deplasman Direnci: %{round(aunb_a)}"))
 
             candidates.sort(key=lambda x: x[1], reverse=True)
@@ -713,8 +730,10 @@ if data_files:
             second_pick, second_score, _ = candidates[1] if len(candidates) > 1 else ("-", 0, "")
 
             warnings = []
+            if xg_brake:
+                warnings.append(f"🛑 DÜŞÜK xG FRENİ AKTİF (Poisson xG: {pxg}): Geçmiş endeksler Üst görünse bile mevcut gol beklentisi düşük, 2.5 Üst riskli!")
             if trap_active:
-                warnings.append("⚠️ FAVORİ TUZAĞI AKTİF: Ev sahibi puan kaybına açık, taraf bahsi (MS 1) yerine gol/sürpriz tercih edilmeli.")
+                warnings.append(f"⚠️ FAVORİ TUZAĞI AKTİF (MS 1: %{round(hw_h)}): Ev sahibi puan kaybına açık, taraf bahsinden kaçınılmalı.")
             if abs(o25_h - o25_a) >= 35:
                 warnings.append(f"⚖️ SAHA ÇELİŞKİSİ: Ev sahibi (%{round(o25_h)} Üst) ile Deplasman (%{round(o25_a)} Üst) verileri zıt yönde.")
 
@@ -726,7 +745,7 @@ if data_files:
             return {
                 'best_pick': best_pick, 'best_score': best_score, 'best_detail': best_detail,
                 'second_pick': second_pick, 'second_score': second_score,
-                'warnings': warnings, 'top_idx': top_idx_list,
+                'warnings': warnings, 'top_idx': top_idx_list, 'pxg': pxg,
                 'o25': o25_tot, 'u25': u25_tot, 'btts': btts_tot, 'ms1': round(hw_h), 'x2': round(aunb_a)
             }
 
@@ -823,7 +842,7 @@ if data_files:
                 verdict = auto_read_match_verdict(d_key, selected_league, selected_team, upcoming_opp)
                 if verdict:
                     with st.container(border=True):
-                        st.markdown(f"### 🤖 Otomatik Sistem Kararı: **{selected_team} vs {upcoming_opp}**")
+                        st.markdown(f"### 🤖 Otomatik Sistem Kararı: **{selected_team} vs {upcoming_opp}** (Poisson xG: **{verdict['pxg']}**)")
                         vc1, vc2, vc3 = st.columns([1.5, 1.5, 2])
                         vc1.metric("🔥 En Güçlü Tercih", f"{verdict['best_pick']}", f"Sistem Güveni: %{verdict['best_score']}")
                         vc2.metric("🥈 Alternatif Seçenek", f"{verdict['second_pick']}", f"Güven: %{verdict['second_score']}")
@@ -885,3 +904,4 @@ if data_files:
             st.subheader("🏆 Arşivdeki 22 Taktiksel Endeks Performansı")
             if not bt_summary_df.empty:
                 st.dataframe(bt_summary_df.sort_values(by='Başarı (%)', ascending=False), use_container_width=True, hide_index=True)
+

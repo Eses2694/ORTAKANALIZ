@@ -368,7 +368,7 @@ def run_odds_memory_analysis(bulten_df, arsiv_df):
     }
     sonuc_sutunlari = ['AU_15', 'AU_25', 'AU_35', 'IY_05', 'KG']
     kategori_esikleri = {'AU_15': 92, 'AU_25': 80, 'AU_35': 80, 'IY_05': 88, 'KG': 100}
-    min_mac = 6
+    min_mac = 15
     min_arti6_yuzde = 30
     
     results = {}
@@ -518,7 +518,7 @@ if data_files:
         
         with tab_super:
             st.subheader("🌟 İki Sistemin Ortak Onayladığı Maçlar")
-            st.caption("Hem **Taktiksel/Poisson Motorunun** hem de **Oran Hafızası Sisteminin** onay verdiği maçlardır.")
+            st.caption("Hem **Taktiksel/Poisson Motorunun** hem de **Oran Hafızası Sisteminin (En az 15 maçlık kanıtla)** onay verdiği maçlardır.")
             super_matches = []
             if not opp_df.empty:
                 for _, r in opp_df.iterrows():

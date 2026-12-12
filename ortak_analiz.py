@@ -78,6 +78,7 @@ def load_all_data(files_key, _files):
         
     return all_dfs, combined_df
 
+
 @st.cache_data(ttl=3600)
 def load_fixtures(files_key, _files):
     fix_list = []
@@ -157,6 +158,7 @@ def calculate_team_indices(df):
         af = ag['AF'].sum() if 'AF' in df.columns else 0
         hy = hg['HY'].sum() if 'HY' in df.columns else 0
         ay = ag['AY'].sum() if 'AY' in df.columns else 0
+
 
         tot_s = (hs + as_ + hs_ag + as_ag) / tot_g_cnt
         tot_sot = (hst + ast + hst_ag + ast_ag) / tot_g_cnt
@@ -258,6 +260,7 @@ def calc_poisson_xg(df_played, home, away):
     exp_a = (ag['FTAG'].mean() / avg_a) * (hg['FTAG'].mean() / avg_a) * avg_a
     return round(exp_h + exp_a, 2)
 
+
 def get_filtered_matches(df_played, indices_df, team, index_name, threshold, venue="Tümü"):
     if venue == "Sadece İç Saha":
         team_matches = df_played[df_played['HomeTeam'] == team].copy()
@@ -350,6 +353,7 @@ def build_engine_cache(cache_key, _leagues_dict):
                 winners[(idx_n, p_n)] = pct
     return all_idx, winners, pd.DataFrame(summary_rows), pd.DataFrame(match_logs)
 
+
 def run_odds_memory_analysis(bulten_df, arsiv_df):
     oran_sutunlari = [
         'B365>2.5', 'B365<2.5', 'B365AHH', 'B365AHA',
@@ -428,6 +432,7 @@ def style_table(val):
         return 'background-color: #fff3cd; color: black; font-weight: bold;'
     return ''
 
+
 @st.cache_data(ttl=3600)
 def compute_daily_predictions(cache_key, _fixtures_df, _all_leagues_data, _all_indices, _winning_combos, _arsiv_for_odds):
     opportunities = []
@@ -505,8 +510,6 @@ if data_files:
         st.caption(f"📊 Arşiv: {len(combined_arsiv)} maç (Oran Havuzu: {len(arsiv_for_odds)}) | 📅 Bülten: {len(fixtures_df)} maç | 🤖 Aktif Taktik Sistemi: {len(winning_combos)}")
         pred_key = f"{d_key}_{f_key}_{str(selected_dates)}_{oran_sadece_2026}"
         opp_df, odds_results = compute_daily_predictions(pred_key, fixtures_df, all_leagues_data, all_indices, winning_combos, arsiv_for_odds)
-
-
         tab_super, tab1, tab2, tab3, tab4 = st.tabs([
             "🌟 Süper Bülten (Çifte Onay)",
             "🔥 Taktiksel & Poisson",
@@ -641,8 +644,6 @@ if data_files:
                     st.info("Mevcut listede 1X, X2 veya 1.5 Üst kategorisinde maç bulunmuyor.")
             else:
                 st.info("Önce Taktiksel Bültende maç oluşması gerekiyor.")
-
-
         @st.cache_data(ttl=3600)
         def get_xray_summary(cache_k, lg_code, team_name, opp_name, venue_opt):
             df_p = all_leagues_data[lg_code]
@@ -680,8 +681,8 @@ if data_files:
             def top_weighted_avg(df, col):
                 if df.empty or col not in df.columns:
                     return 0.0
-                top_df = df.sort_values(by=['Rakip Puanı', 'Benzer Maç'], ascending=[False, False]).head(3)
-                w = (top_df['Rakip Puanı'] / 100.0) ** 2 * np.minimum(top_df['Benzer Maç'], 5)
+                top_df = df.sort_values(by=['Rakip Puanı', 'Benzer Maç'], ascending=[False, False]).head(5)
+                w = (top_df['Rakip Puanı'] / 100.0) * (top_df['Benzer Maç'] ** 1.5)
                 return float(np.average(top_df[col], weights=w)) if w.sum() > 0 else float(top_df[col].mean())
 
             o25_h, o25_a = top_weighted_avg(h_df, '2.5 Üst (%)'), top_weighted_avg(a_df, '2.5 Üst (%)')
@@ -693,40 +694,54 @@ if data_files:
             u25_tot = round((u25_h * 0.65 + u25_a * 0.35) if (not h_df.empty and not a_df.empty) else max(u25_h, u25_a))
             btts_tot = round((btts_h * 0.65 + btts_a * 0.35) if (not h_df.empty and not a_df.empty) else max(btts_h, btts_a))
 
+            trap_or_form_risk = False
+            risk_reason = ""
+            if not h_df.empty:
+                trap_rows = h_df[h_df['Endeks'].str.contains('Favori Tuzağı')]
+                form_rows = h_df[h_df['Endeks'].str.contains('Son 5 Maç Form')]
+                if not trap_rows.empty and trap_rows.iloc[0]['Rakip Puanı'] >= 60:
+                    trap_or_form_risk = True
+                    risk_reason = f"Favori Tuzağı aktif (`{trap_rows.iloc[0]['Rakip Puanı']}` puan)"
+                if not form_rows.empty and form_rows.iloc[0]['Rakip Puanı'] >= 68:
+                    trap_or_form_risk = True
+                    risk_reason = f"Rakip son 5 maçta çok formda (`{form_rows.iloc[0]['Rakip Puanı']}` puan)"
+
+            ms1_score = round(hw_h * 0.75) if trap_or_form_risk else round(hw_h)
+
             options = [
                 ("2.5 ÜST", o25_tot),
                 ("KG VAR", btts_tot),
                 ("2.5 ALT", u25_tot),
-                (f"MS 1 ({home_tm})", round(hw_h)),
+                (f"MS 1 ({home_tm})", ms1_score),
                 (f"MS 2 ({away_tm})", round(aw_a))
             ]
             options.sort(key=lambda x: x[1], reverse=True)
             best_pick, best_score = options[0]
             second_pick, second_score = options[1]
             is_pass = best_score < 65
-
-
             explanation_parts = []
             if not h_df.empty:
                 top_h_rows = h_df.sort_values(by=['Rakip Puanı', 'Benzer Maç'], ascending=[False, False]).head(2)
                 idx_desc = [f"**{r['Endeks']}** (`{r['Rakip Puanı']}` puan)" for _, r in top_h_rows.iterrows()]
                 explanation_parts.append(
                     f"Rakip **{away_tm}**, {' ve '.join(idx_desc)} özellikleriyle öne çıkıyor. "
-                    f"**{home_tm}**, bu tarzdaki rakiplere karşı oynadığı benzer maçlarda **%{round(btts_h)} KG Var** ve **%{round(o25_h)} 2.5 Üst** üretti."
+                    f"**{home_tm}**, bu tarzdaki rakiplere karşı oynadığı benzer maçlarda **%{round(o25_h)} 2.5 Üst** ve **%{round(btts_h)} KG Var** üretti."
                 )
+            if trap_or_form_risk:
+                explanation_parts.append(f"⚠️ **Taraf Bahsi Uyarısı:** {risk_reason}; bu nedenle MS 1 yerine gol seçenekleri daha güvenlidir.")
             if not a_df.empty:
                 top_a_row = a_df.sort_values(by=['Rakip Puanı', 'Benzer Maç'], ascending=[False, False]).iloc[0]
                 explanation_parts.append(
-                    f"Deplasman gözünden bakıldığında ise **{away_tm}**, **{home_tm}** gibi **{top_a_row['Endeks']}** (`{top_a_row['Rakip Puanı']}` puan) rakiplere karşı **%{round(o25_a)} 2.5 Üst** / **%{round(btts_a)} KG Var** oynuyor."
+                    f"Deplasman gözünden **{away_tm}**, **{home_tm}** gibi **{top_a_row['Endeks']}** (`{top_a_row['Rakip Puanı']}` puan) rakiplere karşı **%{round(o25_a)} 2.5 Üst** / **%{round(btts_a)} KG Var** oynuyor."
                 )
 
             if not is_pass:
                 if second_score >= 65 and best_pick != second_pick:
-                    explanation_parts.append(f"💡 **Sonuç Yorumu:** Baskın endekslerin kesişimi bu maçta öncelikle **{best_pick} (%{best_score})** ve destekleyici olarak **{second_pick} (%{second_score})** senaryosunu işaret ediyor.")
+                    explanation_parts.append(f"💡 **Sonuç Yorumu:** Güçlü örneklemlerin kesişimi bu maçta öncelikle **{best_pick} (%{best_score})** ve destekleyici olarak **{second_pick} (%{second_score})** senaryosunu işaret ediyor.")
                 else:
                     explanation_parts.append(f"💡 **Sonuç Yorumu:** İki takımın baskın endeksleri doğrudan **{best_pick} (%{best_score})** yönünde birleşiyor.")
             else:
-                explanation_parts.append("⚠️ **Sonuç Yorumu:** Baskın endekslerde bile %65 üzerinde net bir seri oluşmadığı için risk almamak adına pas geçilmesi önerilir.")
+                explanation_parts.append("⚠️ **Sonuç Yorumu:** Güvenilir örneklemlerde %65 üzerinde net bir seri oluşmadığı için pas geçilmesi önerilir.")
 
             return {
                 'best_pick': "⛔ PAS GEÇ (Belirsiz Maç)" if is_pass else best_pick,
@@ -736,7 +751,7 @@ if data_files:
                 'is_pass': is_pass,
                 'explanation': " ".join(explanation_parts),
                 'o25': o25_tot, 'u25': u25_tot, 'btts': btts_tot,
-                'ms1': round(hw_h), 'ms2': round(aw_a)
+                'ms1': ms1_score, 'ms2': round(aw_a)
             }
 
         with tab4:
@@ -793,8 +808,6 @@ if data_files:
                         disabled=(sel_bulten == "Manuel Seçim (Aşağıdan Ayarla)"),
                         on_change=sync_bulten_selection
                     )
-
-
             with st.form("t4_fast_form"):
                 r1_c1, r1_c2, r1_c3 = st.columns([1.2, 1, 1])
                 with r1_c1:
@@ -898,5 +911,3 @@ if data_files:
             st.subheader("🏆 Arşivdeki 22 Taktiksel Endeks Performansı")
             if not bt_summary_df.empty:
                 st.dataframe(bt_summary_df.sort_values(by='Başarı (%)', ascending=False), use_container_width=True, hide_index=True)
-
-

@@ -369,6 +369,7 @@ def run_odds_memory_analysis(bulten_df, arsiv_df):
     sonuc_sutunlari = ['AU_15', 'AU_25', 'AU_35', 'IY_05', 'KG']
     kategori_esikleri = {'AU_15': 92, 'AU_25': 80, 'AU_35': 80, 'IY_05': 88, 'KG': 100}
     min_mac = 15
+    min_mac_arti6 = 6
     min_arti6_yuzde = 30
     
     results = {}
@@ -384,13 +385,15 @@ def run_odds_memory_analysis(bulten_df, arsiv_df):
                 continue
             gecmis = arsiv_df[arsiv_df[o_sutun] == deger]
             toplam = len(gecmis)
-            if toplam >= min_mac:
-                etiket = oran_etiketleri.get(o_sutun, o_sutun)
+            etiket = oran_etiketleri.get(o_sutun, o_sutun)
+
+            if toplam >= min_mac_arti6:
                 arti_6_sayisi = (gecmis['Toplam_Gol'] >= 6).sum()
                 arti_6_oran = (arti_6_sayisi / toplam) * 100
                 if arti_6_sayisi > 0 and arti_6_oran >= min_arti6_yuzde:
                     arti_6_notlari.append((arti_6_oran, f"+6 Gol İhtimali: {etiket} ({deger}) -> {toplam} maçta {arti_6_sayisi} kez (%{arti_6_oran:.0f})"))
-                
+
+            if toplam >= min_mac:
                 for s in sonuc_sutunlari:
                     esik = kategori_esikleri[s]
                     for tahmin, tutan in gecmis[s].dropna().value_counts().items():
@@ -506,7 +509,7 @@ if data_files:
             fixtures_df = fixtures_df[fixtures_df['Date_Str'].isin(selected_dates)]
             
         st.caption(f"📊 Arşiv: {len(combined_arsiv)} maç (Oran Havuzu: {len(arsiv_for_odds)}) | 📅 Bülten: {len(fixtures_df)} maç | 🤖 Aktif Taktik Sistemi: {len(winning_combos)}")
-        pred_key = f"{d_key}_v24_{f_key}_{str(selected_dates)}_{oran_sadece_2026}"
+        pred_key = f"{d_key}_v24_{f_key}_{str(selected_dates)}_{oran_sadece_2026}_p6"
         opp_df, odds_results = compute_daily_predictions(pred_key, fixtures_df, all_leagues_data, all_indices, winning_combos, arsiv_for_odds)
         tab_super, tab1, tab2, tab3, tab4 = st.tabs([
             "🌟 Süper Bülten (Çifte Onay)",
@@ -518,7 +521,7 @@ if data_files:
         
         with tab_super:
             st.subheader("🌟 İki Sistemin Ortak Onayladığı Maçlar")
-            st.caption("Hem **Taktiksel/Poisson Motorunun** hem de **Oran Hafızası Sisteminin (En az 15 maçlık kanıtla)** onay verdiği maçlardır.")
+            st.caption("Hem **Taktiksel/Poisson Motorunun** hem de **Oran Hafızası Sisteminin (En az 15 maçlık kanıt + +6 Gol sinyalleri)** onay verdiği maçlardır.")
             super_matches = []
             if not opp_df.empty:
                 for _, r in opp_df.iterrows():
@@ -545,7 +548,7 @@ if data_files:
                         elif goal_synergy:
                             badge = "🚀 GÜÇLÜ GOL UYUMU (TAKTİK + ORAN DESTEKLİ)"
                         else:
-                            badge = "⚡ TAKTİK + SÜRPRİZ GOL SİNYALİ"
+                            badge = "⚡ TAKTİK + SÜRPRİZ +6 GOL SİNYALİ"
                         st.markdown(f":green-background[**{badge}**]")
                         st.subheader(f"⚽ {r['Maç']} ({r['Lig']})")
                         st.caption(f"📅 **Tarih / Saat:** {tarih_goster} {saat_goster}")
@@ -1001,3 +1004,4 @@ if data_files:
             st.subheader("🏆 Arşivdeki 24 Taktiksel Endeks Performansı")
             if not bt_summary_df.empty:
                 st.dataframe(bt_summary_df.sort_values(by='Başarı (%)', ascending=False), use_container_width=True, hide_index=True)
+
